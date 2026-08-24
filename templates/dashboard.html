@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetSentry — Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  {% include "_nav.html" %}
+
+  <main class="wrap">
+    <div class="eyebrow">Operations Overview</div>
+    <h1>Dashboard</h1>
+
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div>
+          <div class="value">{{ total_submissions }}</div>
+          <div class="label">Total Submissions</div>
+        </div>
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div>
+          <div class="value">{{ recent_submissions }}</div>
+          <div class="label">Last 24 Hours</div>
+        </div>
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+      </div>
+      <div class="stat-card warn">
+        <div>
+          <div class="value">{{ total_alerts }}</div>
+          <div class="label">Total Alerts</div>
+        </div>
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </div>
+      </div>
+      <div class="stat-card alert">
+        <div>
+          <div class="value">{{ unacknowledged }}</div>
+          <div class="label">Unacknowledged</div>
+        </div>
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="section-title">Traffic Classification Breakdown</h2>
+    {% if top_classes %}
+      {% set max_count = top_classes[0][1] %}
+      {% for cls, count in top_classes %}
+      <div class="bar-row">
+        <div class="bar-label" title="{{ cls }}">{{ cls }}</div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width: {{ (count / max_count * 100)|round(0, 'floor') }}%;"></div>
+        </div>
+        <div class="bar-count">{{ count }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">No submissions yet — classify a flow to see stats here.</div>
+    {% endif %}
+    <h2 class="section-title">Recent Alerts</h2>
+    {% if recent_alerts %}
+      <table class="results-table">
+        <thead><tr><th>Time</th><th>Class</th><th>Severity</th><th>Confidence</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for a in recent_alerts %}
+          <tr>
+            <td>{{ a.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td>{{ a.class_name }}</td>
+            <td><span class="sev-badge sev-{{ a.severity }}">{{ a.severity }}</span></td>
+            <td>{{ '%.1f' % (a.confidence * 100) }}%</td>
+            <td>{{ 'Acknowledged' if a.acknowledged else 'Open' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="hint" style="margin-top: 12px;"><a href="{{ url_for('alerts') }}" style="color: var(--accent-teal);">View all alerts &rarr;</a></p>
+    {% else %}
+      <div class="empty-state">No alerts raised yet.</div>
+    {% endif %}
+  </main>
+</body>
+</html>

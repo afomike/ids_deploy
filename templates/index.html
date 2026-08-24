@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetSentry — AI Intrusion Detection Console</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  {% include "_nav.html" %}
+
+  <main class="wrap">
+    <div class="eyebrow">Real-Time Threat Classification</div>
+    <h1>Submit network-traffic flow data</h1>
+    <p class="subtitle">
+      Enter flow features manually or upload a CSV of flows. Each row is scaled with the
+      trained preprocessor and classified by the deep neural network into one of 15 traffic
+      categories, including benign traffic and known attack types. Every submission is logged
+      and non-benign results raise an alert.
+    </p>
+
+    {% if error %}
+      <div class="error-banner">{{ error }}</div>
+    {% endif %}
+
+    <div class="tabs">
+      <button class="tab active" data-tab="manual" onclick="showTab('manual')">Manual Entry</button>
+      <button class="tab" data-tab="csv" onclick="showTab('csv')">CSV Upload</button>
+    </div>
+
+    <section class="panel" id="panel-manual">
+      <form action="{{ url_for('predict_manual') }}" method="post">
+        {% for group in feature_groups %}
+        <fieldset class="feature-group">
+          <legend>{{ group.label }}</legend>
+          <div class="feature-grid">
+            {% for feat in group.features %}
+            <div class="field">
+              <label for="{{ feat }}" title="{{ feat }}">{{ feat }}</label>
+              <input type="text" id="{{ feat }}" name="{{ feat }}" value="0" inputmode="decimal">
+            </div>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endfor %}
+        <button type="submit" class="btn">Classify Flow</button>
+      </form>
+    </section>
+
+    <section class="panel" id="panel-csv" hidden>
+      <form action="{{ url_for('predict_csv') }}" method="post" enctype="multipart/form-data">
+        <div class="dropzone">
+          <div>Upload a CSV where each row is one network-traffic flow.</div>
+          <div class="hint">Columns should match the 30 selected features. Missing columns default to 0.</div>
+          <input type="file" name="csv_file" accept=".csv" required>
+        </div>
+        <button type="submit" class="btn">Classify CSV</button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    function showTab(name) {
+      document.getElementById('panel-manual').hidden = name !== 'manual';
+      document.getElementById('panel-csv').hidden = name !== 'csv';
+      document.querySelectorAll('.tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.tab === name);
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetSentry — Classification Result</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  {% include "_nav.html" %}
+
+  <main class="wrap">
+    <div class="eyebrow">Classification Result</div>
+    <h1>{{ 'Flow verdict' if mode == 'manual' else 'Batch results' }}</h1>
+
+    {% if missing_features %}
+      <div class="error-banner">
+        {{ missing_features|length }} expected feature column(s) missing from CSV and defaulted to 0:
+        {{ missing_features|join(', ') }}
+      </div>
+    {% endif %}
+
+    {% if mode == 'manual' %}
+      {% set r = results[0] %}
+      <div class="verdict-card">
+        <div class="verdict-icon {{ 'benign' if r.predicted_class == 'BENIGN' else 'malicious' }}">
+          {% if r.predicted_class == 'BENIGN' %}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          {% else %}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          {% endif %}
+        </div>
+        <div>
+          <div class="verdict-label">{{ r.predicted_class }}</div>
+          <div class="verdict-confidence">confidence {{ '%.1f' % (r.confidence * 100) }}%</div>
+          <div class="confidence-bar">
+            <div class="confidence-fill" style="width: {{ '%.0f' % (r.confidence * 100) }}%;"></div>
+          </div>
+        </div>
+      </div>
+
+      {% if r.predicted_class != 'BENIGN' %}
+        <p class="hint">This result was logged as an alert — view it on the <a href="{{ url_for('alerts') }}" style="color: var(--accent-teal);">Alerts</a> page.</p>
+      {% endif %}
+
+      <details class="prob-details">
+        <summary>Full probability breakdown</summary>
+        <table class="results-table">
+          <thead><tr><th>Class</th><th>Probability</th></tr></thead>
+          <tbody>
+          {% for cls, p in r.probabilities.items()|sort(attribute='1', reverse=True) %}
+            <tr><td>{{ cls }}</td><td>{{ '%.4f' % p }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </details>
+
+    {% else %}
+      <table class="results-table">
+        <thead><tr><th>#</th><th>Predicted Class</th><th>Confidence</th></tr></thead>
+        <tbody>
+        {% for r in results %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ r.predicted_class }}</td>
+            <td>{{ '%.2f' % (r.confidence * 100) }}%</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="hint" style="margin-top: 14px;">Non-benign rows were logged as alerts — view them on the <a href="{{ url_for('alerts') }}" style="color: var(--accent-teal);">Alerts</a> page.</p>
+    {% endif %}
+
+    <a class="back-link" href="{{ url_for('index') }}">&larr; Submit another</a>
+  </main>
+</body>
+</html>
