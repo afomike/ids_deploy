@@ -40,33 +40,66 @@ which is why it's not included in this deployment package.
 
 ## Run it locally
 
-```bash
-cd ids_deploy
-python3 -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+This project requires **Python 3.11**. Do not use the system's default `python`
+command until you have verified that it points to Python 3.11. The pinned
+`torch==2.3.1` dependency may not install on newer Python versions.
 
-venv311\Scripts\Activate.ps1
+### Windows (PowerShell)
+
+Install Python 3.11 first, making sure the Python launcher (`py`) is installed.
+Then create a fresh virtual environment explicitly with 3.11:
+
+```powershell
+cd ids_deploy
+py -3.11 -m venv venv311
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\venv311\Scripts\Activate.ps1
+
+# Both checks must report Python 3.11.x and the venv311 path.
 python --version
+python -c "import sys; print(sys.executable)"
+
+python -m pip install --upgrade pip
 python -m pip install --timeout 300 -r requirements.txt
 
 # Creates netsentry.db and a default admin account (admin / changeme123)
-python3 init_db.py
-
-python3 app.py
-```
-
-On Windows, use Python 3.11 for this pinned dependency set. Python 3.14 does not
-have a compatible wheel for `torch==2.3.1` (and may also fail on the other pinned
-scientific packages):
-
-```powershell
-py -3.11 -m venv venv
-venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
 python init_db.py
 python app.py
 ```
+
+If `py -3.11` cannot be found, install Python 3.11 and reopen PowerShell. You
+can see all Python installations detected by the launcher with:
+
+```powershell
+py --list
+```
+
+Always use `python -m pip` after activating the environment. It guarantees that
+packages are installed into the same Python 3.11 interpreter that runs the app.
+
+### macOS or Linux
+
+Install Python 3.11, then call it by version when creating the environment:
+
+```bash
+cd ids_deploy
+python3.11 -m venv venv311
+source venv311/bin/activate
+
+# Both checks must report Python 3.11.x and the venv311 path.
+python --version
+python -c 'import sys; print(sys.executable)'
+
+python -m pip install --upgrade pip
+python -m pip install --timeout 300 -r requirements.txt
+python init_db.py
+python app.py
+```
+
+If `python3.11` is unavailable, install Python 3.11 through your operating
+system package manager, then repeat these commands. Do not reuse a virtual
+environment created with another Python version; delete it and recreate it with
+`py -3.11` or `python3.11`.
 
 Alternatively, run the included Docker image, which is based on Python 3.11.
 
