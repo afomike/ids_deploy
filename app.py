@@ -1,16 +1,19 @@
 import io
+import json
 import os
+import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
-from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
+from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, Response
 from flask_login import (
     LoginManager, login_user, logout_user, login_required, current_user,
 )
 
 from inference import get_feature_list, predict_batch, predict_single
 from feature_groups import grouped_features
+from live_feed import RecordedFlowSource, _RECORDED_FLOWS, generate_flow
 from models import db, User, Submission, Alert, log_event, record_submission
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -173,6 +176,60 @@ def api_predict():
     return jsonify({"results": results})
 
 
+# ----------------------------------------------------------- Live Feed ----
+
+@app.route("/live")
+@login_required
+def live():
+    return render_template("live.html", active="live")
+
+
+@app.route("/live/stream")
+@login_required
+def live_stream():
+    """Server-Sent Events endpoint: pushes one classified flow every ~1.5-2.5s.
+
+    Recorded mode replays bundled flow records through the exact same
+    predict_single() used by the manual-entry and CSV paths. Synthetic mode
+    remains available when no replay data is present or for stress demos.
+    """
+    persist = request.args.get("persist") == "1"
+    source_mode = request.args.get("source", "recorded")
+    user_id = current_user.id
+    replay = RecordedFlowSource() if source_mode == "recorded" and _RECORDED_FLOWS else None
+
+    def event_stream():
+        while True:
+            feature_dict, meta = replay.next_flow() if replay else generate_flow()
+            result = predict_single(feature_dict)
+
+            if persist:
+                with app.app_context():
+                    record_submission("live", feature_dict, result, user_id=user_id)
+
+            payload = {
+                "direction": meta["direction"],
+                "src": meta["src"],
+                "dst": meta["dst"],
+                "ts": meta["ts"],
+                "predicted_class": result["predicted_class"],
+                "confidence": result["confidence"],
+                "source": meta["source"],
+            }
+            yield f"data: {json.dumps(payload)}\n\n"
+            time.sleep(random_interval())
+
+    response = Response(event_stream(), mimetype="text/event-stream")
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["X-Accel-Buffering"] = "no"
+    return response
+
+
+def random_interval():
+    import random
+    return random.uniform(1.2, 2.4)
+
+
 # ------------------------------------------------------------ Dashboard ----
 
 @app.route("/dashboard")
@@ -232,4 +289,7 @@ def health():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+    # threaded=True so the /live SSE connection doesn't block other requests
+    # (gunicorn workers handle this fine already; this only matters for the
+    # built-in dev server used here).
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)

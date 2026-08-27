@@ -40,68 +40,17 @@ which is why it's not included in this deployment package.
 
 ## Run it locally
 
-This project requires **Python 3.11**. Do not use the system's default `python`
-command until you have verified that it points to Python 3.11. The pinned
-`torch==2.3.1` dependency may not install on newer Python versions.
-
-### Windows (PowerShell)
-
-Install Python 3.11 first, making sure the Python launcher (`py`) is installed.
-Then create a fresh virtual environment explicitly with 3.11:
-
-```powershell
-cd ids_deploy
-py -3.11 -m venv venv311
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\venv311\Scripts\Activate.ps1
-
-# Both checks must report Python 3.11.x and the venv311 path.
-python --version
-python -c "import sys; print(sys.executable)"
-
-python -m pip install --upgrade pip
-python -m pip install --timeout 300 -r requirements.txt
-
-# Creates netsentry.db and a default admin account (admin / changeme123)
-python init_db.py
-python app.py
-```
-
-If `py -3.11` cannot be found, install Python 3.11 and reopen PowerShell. You
-can see all Python installations detected by the launcher with:
-
-```powershell
-py --list
-```
-
-Always use `python -m pip` after activating the environment. It guarantees that
-packages are installed into the same Python 3.11 interpreter that runs the app.
-
-### macOS or Linux
-
-Install Python 3.11, then call it by version when creating the environment:
-
 ```bash
 cd ids_deploy
-python3.11 -m venv venv311
-source venv311/bin/activate
+python3 -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -r requirements.txt
 
-# Both checks must report Python 3.11.x and the venv311 path.
-python --version
-python -c 'import sys; print(sys.executable)'
+# Creates netsentry.db and a default admin account (admin / changeme123)
+python3 init_db.py
 
-python -m pip install --upgrade pip
-python -m pip install --timeout 300 -r requirements.txt
-python init_db.py
-python app.py
+python3 app.py
 ```
-
-If `python3.11` is unavailable, install Python 3.11 through your operating
-system package manager, then repeat these commands. Do not reuse a virtual
-environment created with another Python version; delete it and recreate it with
-`py -3.11` or `python3.11`.
-
-Alternatively, run the included Docker image, which is based on Python 3.11.
 
 Open **http://localhost:5000** — you'll land on the login page. New analysts can
 click **Register** to create their own account (username + password, 8-char minimum);
@@ -116,9 +65,36 @@ Once signed in you can:
 - Fill in the 30 feature fields (grouped into Packet Counts, Packet Size, Timing,
   Flags, and Rates) manually and click **Classify Flow**
 - Upload a CSV where each row is a traffic flow (columns named after the feature list)
+- Open **Live** to watch flows stream in and get classified continuously in real time
 - Check the **Dashboard** for submission volume and a breakdown of traffic classes
 - Check **Alerts** for every non-benign detection, filterable by severity, with an
   acknowledge action
+
+### Live Monitor (`/live`)
+
+A real-time view for demos and walkthroughs — captured flow records are replayed
+continuously through the trained model and appear in a scrolling table, each
+tagged **inbound/outbound**, with a source/destination pair, feed provenance,
+and an instant benign/threat classification.
+
+Under the hood it's a Server-Sent Events stream (`/live/stream`) that generates
+one flow every 1–2 seconds and runs it through the exact same `predict_single()`
+used by the CSV and manual-entry paths — same model, same 30 features. The
+default **Recorded flow replay** mode reads `test_cases_7.csv` and loops through
+those captured feature rows; **Synthetic fallback** remains available for a
+continuous generated stream.
+
+**Important:** this is a flow-record replay, not a live packet sniffer. The
+records are real feature-shaped inputs from `test_cases_7.csv`, but endpoint
+metadata and current display timestamps are generated for the monitor view.
+Replacing `RecordedFlowSource` with a CICFlowMeter or other capture adapter is
+the next step for deployment on a live interface; the classification and SSE
+layers remain unchanged.
+
+By default the Live Monitor doesn't touch the database — check **"Also record
+these to Dashboard & Alerts"** on the page if you want the simulated session to
+show up in the Dashboard stats and Alerts list too (useful for a demo, but keep
+it unchecked if you don't want synthetic data mixed into real submission history).
 - POST JSON directly to `/api/predict` **while authenticated** (reuse the session
   cookie from `/login`, or call it from a browser session already signed in):
 

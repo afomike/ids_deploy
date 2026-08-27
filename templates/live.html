@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetSentry — Live Monitor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .live-toolbar {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      margin: 4px 0 22px;
+    }
+    .live-status {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--text-dim);
+    }
+    .live-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint);
+    }
+    .live-dot.on { background: var(--accent-teal); box-shadow: 0 0 0 3px rgba(79,209,197,0.18); animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+    .persist-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); margin-left: auto; }
+    .flow-table-wrap { max-height: 480px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+    .dir-badge { font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text-dim); }
+    .dir-badge.inbound { color: var(--accent-indigo); border-color: rgba(124,140,248,0.35); }
+    .dir-badge.outbound { color: var(--accent-teal); border-color: rgba(79,209,197,0.35); }
+    .flow-row.new { animation: flash 1s ease-out; }
+    @keyframes flash { from { background: rgba(79,209,197,0.14); } to { background: transparent; } }
+    .class-cell.benign { color: var(--accent-teal); }
+    .class-cell.threat { color: var(--accent-red); font-weight: 600; }
+    .endpoint { font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; color: var(--text-dim); }
+  </style>
+</head>
+<body>
+  {% include "_nav.html" %}
+
+  <main class="wrap">
+    <div class="eyebrow">Real-Time Feed</div>
+    <h1>Live Monitor</h1>
+    <p class="hint">
+      Replays captured flow records through the same classification pipeline used by CSV
+      upload and manual entry. Every record is scored as it arrives and its provenance is
+      shown in the stream.
+    </p>
+
+    <div class="stat-grid" style="margin-top: 20px;">
+      <div class="stat-card">
+        <div><div class="value" id="stat-total">0</div><div class="label">Flows Seen</div></div>
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+      </div>
+      <div class="stat-card">
+        <div><div class="value" id="stat-benign">0</div><div class="label">Benign</div></div>
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+      </div>
+      <div class="stat-card alert">
+        <div><div class="value" id="stat-threats">0</div><div class="label">Threats Flagged</div></div>
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+      </div>
+    </div>
+
+    <div class="live-toolbar">
+      <button class="btn" id="toggle-btn" type="button">Start Live Feed</button>
+      <span class="live-status"><span class="live-dot" id="live-dot"></span><span id="live-label">Stopped</span></span>
+      <label class="persist-toggle">
+        Feed source
+        <select id="source-select">
+          <option value="recorded">Recorded flow replay</option>
+          <option value="synthetic">Synthetic fallback</option>
+        </select>
+      </label>
+      <label class="persist-toggle">
+        <input type="checkbox" id="persist-check">
+        Also record these to Dashboard &amp; Alerts
+      </label>
+    </div>
+
+    <div class="flow-table-wrap">
+      <table class="results-table" id="flow-table">
+        <thead>
+          <tr><th>Time</th><th>Direction</th><th>Source</th><th>Destination</th><th>Classification</th><th>Confidence</th><th>Feed</th></tr>
+        </thead>
+        <tbody id="flow-body">
+          <tr id="empty-row"><td colspan="7" class="empty-state">Press "Start Live Feed" to begin streaming flows.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <script>
+    let source = null;
+    let running = false;
+    let counts = { total: 0, benign: 0, threats: 0 };
+    const MAX_ROWS = 60;
+
+    const toggleBtn = document.getElementById('toggle-btn');
+    const liveDot = document.getElementById('live-dot');
+    const liveLabel = document.getElementById('live-label');
+    const flowBody = document.getElementById('flow-body');
+    const persistCheck = document.getElementById('persist-check');
+    const sourceSelect = document.getElementById('source-select');
+
+    function fmtTime(ts) {
+      const d = new Date(ts * 1000);
+      return d.toLocaleTimeString();
+    }
+
+    function addRow(flow) {
+      const emptyRow = document.getElementById('empty-row');
+      if (emptyRow) emptyRow.remove();
+
+      const isBenign = flow.predicted_class === 'BENIGN';
+      counts.total += 1;
+      if (isBenign) { counts.benign += 1; } else { counts.threats += 1; }
+      document.getElementById('stat-total').textContent = counts.total;
+      document.getElementById('stat-benign').textContent = counts.benign;
+      document.getElementById('stat-threats').textContent = counts.threats;
+
+      const tr = document.createElement('tr');
+      tr.className = 'flow-row new';
+      tr.innerHTML = `
+        <td>${fmtTime(flow.ts)}</td>
+        <td><span class="dir-badge ${flow.direction}">${flow.direction === 'inbound' ? '\u2193 IN' : '\u2191 OUT'}</span></td>
+        <td class="endpoint">${flow.src}</td>
+        <td class="endpoint">${flow.dst}</td>
+        <td class="class-cell ${isBenign ? 'benign' : 'threat'}">${flow.predicted_class}</td>
+        <td>${(flow.confidence * 100).toFixed(1)}%</td>
+        <td>${flow.source}</td>
+      `;
+      flowBody.prepend(tr);
+
+      while (flowBody.children.length > MAX_ROWS) {
+        flowBody.removeChild(flowBody.lastChild);
+      }
+    }
+
+    function start() {
+      if (running) return;
+      const persist = persistCheck.checked ? '1' : '0';
+      const feedSource = sourceSelect.value;
+      source = new EventSource(`{{ url_for('live_stream') }}?persist=${persist}&source=${feedSource}`);
+      source.onmessage = (e) => addRow(JSON.parse(e.data));
+      source.onerror = () => { /* browser auto-reconnects; keep UI as-is */ };
+      running = true;
+      toggleBtn.textContent = 'Stop Live Feed';
+      liveDot.classList.add('on');
+      liveLabel.textContent = 'Streaming…';
+      persistCheck.disabled = true;
+      sourceSelect.disabled = true;
+    }
+
+    function stop() {
+      if (source) { source.close(); source = null; }
+      running = false;
+      toggleBtn.textContent = 'Start Live Feed';
+      liveDot.classList.remove('on');
+      liveLabel.textContent = 'Stopped';
+      persistCheck.disabled = false;
+      sourceSelect.disabled = false;
+    }
+
+    toggleBtn.addEventListener('click', () => running ? stop() : start());
+    window.addEventListener('beforeunload', stop);
+  </script>
+</body>
+</html>
