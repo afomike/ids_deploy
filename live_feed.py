@@ -26,7 +26,7 @@ _MEAN = SCALER.mean_
 _SCALE = SCALER.scale_
 _rng = np.random.default_rng()
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-_REPLAY_FILE = os.path.join(_BASE_DIR, "test_cases_7.csv")
+_REPLAY_FILES = ("test_cases_7.csv", "sample_flows.csv")
 
 # Cosmetic only — gives each simulated flow a plausible-looking endpoint pair
 # so the live table reads like real traffic. Not derived from any real capture.
@@ -40,15 +40,21 @@ _PORTS = [443, 443, 443, 80, 22, 21, 3389, 8080, 53]
 
 def _load_recorded_flows():
     """Load captured flow features once, preserving the model feature names."""
-    if not os.path.exists(_REPLAY_FILE):
-        return []
-
-    with open(_REPLAY_FILE, newline="", encoding="utf-8") as flow_file:
-        rows = csv.DictReader(flow_file)
-        return [
-            {feature: row.get(feature, "0") for feature in SELECTED_FEATURES}
-            for row in rows
-        ]
+    recorded = []
+    for filename in _REPLAY_FILES:
+        replay_file = os.path.join(_BASE_DIR, filename)
+        if not os.path.exists(replay_file):
+            continue
+        with open(replay_file, newline="", encoding="utf-8") as flow_file:
+            rows = csv.DictReader(flow_file)
+            recorded.extend(
+                (
+                    {feature: row.get(feature, "0") for feature in SELECTED_FEATURES},
+                    filename,
+                )
+                for row in rows
+            )
+    return recorded
 
 
 _RECORDED_FLOWS = _load_recorded_flows()
@@ -61,7 +67,7 @@ class RecordedFlowSource:
         self._flows = cycle(_RECORDED_FLOWS)
 
     def next_flow(self):
-        feature_dict = next(self._flows)
+        feature_dict, filename = next(self._flows)
         direction = random.choice(["inbound", "outbound"])
         src = random.choice(_REMOTE_HOSTS if direction == "inbound" else _LOCAL_HOSTS)
         dst = random.choice(_LOCAL_HOSTS if direction == "inbound" else _REMOTE_HOSTS)
@@ -70,7 +76,7 @@ class RecordedFlowSource:
             "src": f"{src}:{random.choice(_PORTS)}",
             "dst": f"{dst}:{random.choice(_PORTS)}",
             "ts": time.time(),
-            "source": "recorded flow replay",
+            "source": filename,
         }
 
 

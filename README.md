@@ -80,13 +80,14 @@ and an instant benign/threat classification.
 Under the hood it's a Server-Sent Events stream (`/live/stream`) that generates
 one flow every 1–2 seconds and runs it through the exact same `predict_single()`
 used by the CSV and manual-entry paths — same model, same 30 features. The
-default **Recorded flow replay** mode reads `test_cases_7.csv` and loops through
-those captured feature rows; **Synthetic fallback** remains available for a
-continuous generated stream.
+default **Recorded flow replay** mode combines `test_cases_7.csv` and
+`sample_flows.csv`, loops through their captured feature rows, and shows the
+originating filename for each event; **Synthetic fallback** remains available
+for a continuous generated stream.
 
 **Important:** this is a flow-record replay, not a live packet sniffer. The
-records are real feature-shaped inputs from `test_cases_7.csv`, but endpoint
-metadata and current display timestamps are generated for the monitor view.
+records are real feature-shaped inputs from the two bundled CSV fixtures, but
+endpoint metadata and current display timestamps are generated for the monitor view.
 Replacing `RecordedFlowSource` with a CICFlowMeter or other capture adapter is
 the next step for deployment on a live interface; the classification and SSE
 layers remain unchanged.
